@@ -1,9 +1,13 @@
 package main
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/patriceckhart/zot/packages/agent/ext"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestShouldNotify(t *testing.T) {
@@ -26,4 +30,39 @@ func TestShouldNotify(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLinuxPlayerCmd(t *testing.T) {
+	orig := lookPath
+	t.Cleanup(func() { lookPath = orig })
+
+	sp := "ding.mp3"
+	tmpDir := t.TempDir()
+
+	players := []string{"gst-launch-1.0", "pw-play", "paplay", "ffplay", "cvlc", "mpg123"}
+
+	for _, player := range players {
+		t.Run(player, func(t *testing.T) {
+			fakePlayer := filepath.Join(tmpDir, player)
+			if err := os.WriteFile(fakePlayer, []byte("#!/bin/sh\n"), 0755); err != nil {
+				t.Fatal(err)
+			}
+
+			lookPath = func(file string) (string, error) {
+				return fakePlayer, nil
+			}
+
+			cmd, err := linuxPlayerCmd(sp)
+			assert.NotNil(t, cmd)
+			assert.Nil(t, err)
+		})
+	}
+
+	lookPath = func(file string) (string, error) {
+		return "", exec.ErrNotFound
+	}
+
+	cmd, err := linuxPlayerCmd(sp)
+	assert.Nil(t, cmd)
+	assert.NotNil(t, err)
 }
